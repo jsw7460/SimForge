@@ -9,10 +9,14 @@ Run (JAX-based -> jaxpy to avoid GPU preallocation/OOM):
 
     jaxpy -m jaxrlworld.scripts.maniskill.train --task PickCube-v1
     jaxpy -m jaxrlworld.scripts.maniskill.train --task PushT-v1
-    jaxpy -m jaxrlworld.scripts.maniskill.train --task PegInsertionSide-v1 --num_envs 4096
+    # ManiSkill's walltime-efficient PegInsertionSide recipe (baselines.sh, ppo_fast.py)
+    jaxpy -m jaxrlworld.scripts.maniskill.train --task PegInsertionSide-v1 \
+        --num_envs 2048 --num_steps 16 --gamma 0.97 --gae_lambda 0.95 --total_timesteps 75000000
 
-``--num_envs`` / ``--total_timesteps`` override the task table; the
-iteration count follows (total_timesteps // (num_envs * num_steps)).
+``--num_envs`` / ``--total_timesteps`` / ``--num_steps`` / ``--gamma`` /
+``--gae_lambda`` override the task table (ManiSkill's sample-efficient
+``examples.sh`` recipe); the iteration count follows
+(total_timesteps // (num_envs * num_steps)).
 """
 
 from __future__ import annotations
@@ -51,14 +55,17 @@ def main():
     p.add_argument(
         "--total_timesteps", type=int, default=None, help="env steps to train for (default: the task table's)"
     )
+    p.add_argument("--num_steps", type=int, default=None, help="rollout steps per env per iteration")
+    p.add_argument("--gamma", type=float, default=None, help="discount")
+    p.add_argument("--gae_lambda", type=float, default=None, help="GAE lambda")
     p.add_argument("--no_wandb", action="store_true")
     args = p.parse_args()
 
     overrides = {"seed": args.seed}
-    if args.num_envs is not None:
-        overrides["num_envs"] = args.num_envs
-    if args.total_timesteps is not None:
-        overrides["total_timesteps"] = args.total_timesteps
+    for name in ("num_envs", "total_timesteps", "num_steps", "gamma", "gae_lambda"):
+        value = vars(args)[name]
+        if value is not None:
+            overrides[name] = value
     cfgs = get_config(args.task, **overrides)
 
     train_env = build_env(cfgs, cfgs.env.num_envs, args.seed)
