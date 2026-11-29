@@ -171,6 +171,15 @@ class ManiSkillEnv(World):
             def calculate_obs_dim(self) -> dict[str, int]:
                 return {"actor": outer._obs_dim, "critic": outer._obs_dim}
 
+            def calculate_obs_shapes(self) -> dict[str, tuple[int, ...]]:
+                """Per-env shape of every group, batch axis stripped.
+
+                Same contract as ``BaseObservationManager.calculate_obs_shapes``
+                (the on-policy runner reads it for vision-group routing); the
+                flat-state adapter only ever has the two vector groups.
+                """
+                return {"actor": (outer._obs_dim,), "critic": (outer._obs_dim,)}
+
             def get_observation(self) -> dict[str, torch.Tensor]:
                 if outer._current_obs is None:
                     outer.reset()
