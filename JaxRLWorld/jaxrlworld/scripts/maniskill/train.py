@@ -9,6 +9,10 @@ Run (JAX-based -> jaxpy to avoid GPU preallocation/OOM):
 
     jaxpy -m jaxrlworld.scripts.maniskill.train --task PickCube-v1
     jaxpy -m jaxrlworld.scripts.maniskill.train --task PushT-v1
+    jaxpy -m jaxrlworld.scripts.maniskill.train --task PegInsertionSide-v1 --num_envs 4096
+
+``--num_envs`` / ``--total_timesteps`` override the task table; the
+iteration count follows (total_timesteps // (num_envs * num_steps)).
 """
 
 from __future__ import annotations
@@ -43,10 +47,19 @@ def main():
     p = argparse.ArgumentParser(description="Train state-based PPO on a ManiSkill task")
     p.add_argument("--task", type=str, default="PickCube-v1", choices=sorted(STATE_PPO_TASKS))
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--num_envs", type=int, default=None, help="parallel envs (default: the task table's)")
+    p.add_argument(
+        "--total_timesteps", type=int, default=None, help="env steps to train for (default: the task table's)"
+    )
     p.add_argument("--no_wandb", action="store_true")
     args = p.parse_args()
 
-    cfgs = get_config(args.task, seed=args.seed)
+    overrides = {"seed": args.seed}
+    if args.num_envs is not None:
+        overrides["num_envs"] = args.num_envs
+    if args.total_timesteps is not None:
+        overrides["total_timesteps"] = args.total_timesteps
+    cfgs = get_config(args.task, **overrides)
 
     train_env = build_env(cfgs, cfgs.env.num_envs, args.seed)
     runner = OnPolicyRunner(env=train_env, cfgs=cfgs, use_wandb=not args.no_wandb, seed=args.seed)
