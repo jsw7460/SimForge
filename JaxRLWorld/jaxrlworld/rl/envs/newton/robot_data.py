@@ -639,26 +639,25 @@ class NewtonRobotData(NewtonRigidObjectData):
           post-clip applied torque instead: the exact tensor written to
           ``joint_f``, ``(num_envs, total_action_dim)`` in the same
           canonical actuated order as :attr:`joint_pos`.
-        * **Implicit actuators** (mjwarp position actuator): read
-          ``state.mujoco.qfrc_actuator`` — the MuJoCo solver's per-DOF
+        * **Implicit actuators** (mjwarp position actuator): read the
+          ``qfrc_actuator`` solver observable — the MuJoCo solver's per-DOF
           actuator force after PD-law evaluation and ``effort_limit``
-          clipping, transposed into Newton's DOF frame by
-          ``convert_qfrc_actuator_from_mj_kernel``. The flat warp array is
-          reshaped into ``(num_envs, dofs_per_world)`` and indexed by
-          ``newton_qd_indices`` so columns line up with :attr:`joint_pos`
-          / :attr:`joint_vel`. Raises ``AttributeError`` if the scene was
-          built without requesting ``mujoco:qfrc_actuator`` (the scene
-          manager requests it automatically when ``solver_type ==
-          "mujoco"``).
+          clipping, in Newton's DOF frame, written on every substep. The
+          flat warp array is reshaped into ``(num_envs, dofs_per_world)``
+          and indexed by ``newton_qd_indices`` so columns line up with
+          :attr:`joint_pos` / :attr:`joint_vel`. Raises ``AttributeError``
+          if the scene requested no observables (the scene manager
+          requests ``QFRC_ACTUATOR`` when ``solver_type == "mujoco"`` and
+          ``request_qfrc_actuator`` is set).
         """
         # The explicit actuator models drive the robot entity alone; any other
         # entity is simulator-PD driven.
         if self._env.act_manager.has_explicit_actuators and self._entity_name == self._env.robot_entity_name:
             return self._env.act_manager.applied_torque
-        state = self._state
-        model = self._env.scene_manager.model
+        scene_manager = self._env.scene_manager
+        model = scene_manager.model
         dofs_per_world = model.joint_dof_count // model.world_count
-        qfrc_flat = wp.to_torch(state.mujoco.qfrc_actuator)
+        qfrc_flat = wp.to_torch(scene_manager.observables.qfrc_actuator)
         qfrc = qfrc_flat.view(model.world_count, dofs_per_world)
         return qfrc[:, self._indexing.newton_qd_indices]
 

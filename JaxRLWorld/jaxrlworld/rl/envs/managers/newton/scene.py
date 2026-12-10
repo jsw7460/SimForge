@@ -1202,8 +1202,8 @@ class NewtonSceneManager(BaseManager):
         # Finalize model
         self.model = scene_builder.finalize()
 
-        # Request state attributes needed by sensors
-        self._request_sensor_state_attributes()
+        # Observable kinds the sensors and RobotData read
+        self._request_sensor_observables()
 
         # Create solver
         if self.config.solver_type == "xpbd":
@@ -1566,28 +1566,25 @@ class NewtonSceneManager(BaseManager):
 
         self.trees = build_kinematic_trees(self.entities.keys(), _resolve)
 
-    def _request_sensor_state_attributes(self) -> None:
-        """Request extended state attributes needed by sensors and data-API.
+    def _request_sensor_observables(self) -> None:
+        """Add the solver observables the sensors and data-API read.
 
-        Requests ``mujoco:qfrc_actuator`` when using the MuJoCo solver
-        (gated by ``NewtonSceneConfig.request_qfrc_actuator``, default
-        True) so :attr:`NewtonRobotData.applied_torque` is readable
-        uniformly (energy-based termination, actuator-torque rewards).
-        The allocation is small, but the request also makes the solver
-        run a MJ->Newton conversion kernel every substep, which a preset
-        that never reads ``applied_torque`` can opt out of.
+        Requests ``QFRC_ACTUATOR`` when using the MuJoCo solver (gated by
+        ``NewtonSceneConfig.request_qfrc_actuator``, default True) so
+        :attr:`NewtonRobotData.applied_torque` is readable uniformly
+        (energy-based termination, actuator-torque rewards). The
+        allocation is small, but the request also makes the solver run a
+        MJ->Newton conversion kernel every substep, which a preset that
+        never reads ``applied_torque`` can opt out of. An IMU adds the
+        kinds ``SensorIMU`` reads (``BODY_QDD``). The container itself is
+        allocated once the solver exists, in ``build_scene``.
         """
         if self.config.solver_type == "mujoco" and self.config.request_qfrc_actuator:
-            self.model.request_state_attributes("mujoco:qfrc_actuator")
+            self._observable_kinds.add(newton.solvers.SolverMuJoCo.ObservableKind.QFRC_ACTUATOR)
 
-        if not self.config.sensors:
-            return
-
-        for sensor_config in self.config.sensors:
-            if isinstance(sensor_config, NewtonIMUSensorConfig):
-                # IMU needs body_qdd
-                self.model.request_state_attributes("body_qdd")
-                break  # Only need to request once
+        sensors = self.config.sensors or []
+        if any(isinstance(sensor_config, NewtonIMUSensorConfig) for sensor_config in sensors):
+            self._observable_kinds |= newton.sensors.SensorIMU.solver_observable_kinds
 
     def _create_sensors(self) -> None:
         """Create all sensors from config."""
@@ -1885,8 +1882,6 @@ class NewtonSceneManager(BaseManager):
             if need_state_copy and i == last_idx:
                 # Copy state_1 → state_0 so the final result lives in
                 # the same buffer the graph capture started with.
-                # ``State.assign`` also copies the arrays under attribute
-                # namespaces such as ``state.mujoco.qfrc_actuator``.
                 self.state_0.assign(self.state_1)
             else:
                 # Swap states (reference rebind, no memory copy).
@@ -1905,8 +1900,10 @@ class NewtonSceneManager(BaseManager):
         for sensor in self.sensors.values():
             if isinstance(sensor, NewtonContactSensor):
                 sensor.update_native(self.state_0, self.contacts, self.observables)
-            elif isinstance(sensor, newton.sensors.SensorIMU | newton.sensors.SensorFrameTransform):
-                sensor.update(self.state_0)  # IMU takes State
+            elif isinstance(sensor, newton.sensors.SensorIMU):
+                sensor.update(self.state_0, observables=self.observables)
+            elif isinstance(sensor, newton.sensors.SensorFrameTransform):
+                sensor.update(self.state_0)
 
     def _update_sensors(self) -> None:
         """Torch half of the sensor refresh — never inside the graph.
