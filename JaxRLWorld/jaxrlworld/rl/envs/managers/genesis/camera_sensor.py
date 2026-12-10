@@ -212,23 +212,17 @@ class GenesisCameraSensor:
     def render(self) -> None:
         """Follow the link, then draw.
 
-        Two separate staleness traps, both keyed on the scene clock and
-        both silent: the visualizer skips ``move_to_attach`` when time
-        has not advanced (``visualizer.py:225``), and the batch renderer
-        returns a cached image on the same condition
-        (``batch_renderer.py:378``). One leaves the camera behind, the
-        other leaves the picture behind.
+        The visualizer skips ``move_to_attach`` when the scene clock has
+        not advanced, so the camera is moved here explicitly: an
+        observation is produced between physics steps, and the
+        cross-sim diag imposes state without stepping at all. Moving the
+        camera also drops the batch renderer's cached images
+        (``Camera.set_pose`` resets it), and the rasterizer re-syncs its
+        shapes on any state write, so the draw below reflects the
+        current state.
         """
         self._camera.move_to_attach()
-        # force_render because the batch renderer only redraws when the
-        # scene clock has advanced (``batch_renderer.py:378``) and hands
-        # back a cached image otherwise. An observation is produced
-        # between physics steps — and the cross-sim diag imposes state
-        # without stepping at all — so without this the camera returns
-        # the picture it drew for an earlier state, which is a plausible
-        # image of the wrong moment and nothing about its shape or range
-        # gives it away.
-        _, depth, _, _ = self._camera.render(rgb=False, depth=True, force_render=True)
+        _, depth, _, _ = self._camera.render(rgb=False, depth=True)
         # Genesis no longer sets torch's global default device, so a NumPy
         # depth (non-batched renderer) is placed on the env device here.
         depth_tensor = depth if isinstance(depth, torch.Tensor) else torch.as_tensor(depth, device=self._env.device)
