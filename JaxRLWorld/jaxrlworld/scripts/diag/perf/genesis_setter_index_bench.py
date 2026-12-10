@@ -135,20 +135,20 @@ def main() -> None:
         args.calls,
     )
 
-    print("== reset joint state (writer.set_dof_state today = velocity skip_forward + position)")
+    print("== reset joint state (writer.set_dof_state today = velocity + position)")
     measure(
         "set_dofs_velocity, env ids TENSOR, dofs TENSOR",
-        lambda: robot.set_dofs_velocity(zeros_rows, joint_dofs_tensor, ids, skip_forward=True),
+        lambda: robot.set_dofs_velocity(zeros_rows, joint_dofs_tensor, ids),
         args.calls,
     )
     measure(
         "set_dofs_velocity, env ids TENSOR, dofs RANGE",
-        lambda: robot.set_dofs_velocity(zeros_rows, joint_dofs_range, ids, skip_forward=True),
+        lambda: robot.set_dofs_velocity(zeros_rows, joint_dofs_range, ids),
         args.calls,
     )
     measure(
         "set_dofs_velocity, env MASK (every row), dofs RANGE",
-        lambda: robot.set_dofs_velocity(zeros_rows_all, joint_dofs_range, mask, skip_forward=True),
+        lambda: robot.set_dofs_velocity(zeros_rows_all, joint_dofs_range, mask),
         args.calls,
     )
     measure(
@@ -167,19 +167,19 @@ def main() -> None:
         args.calls,
     )
 
-    print("== reset root pose (writer.set_root_pose today = set_pos skip_forward + set_quat)")
+    print("== reset root pose (writer.set_root_pose today = set_pos + set_quat)")
     measure(
-        "set_pos(skip_forward) + set_quat, env ids TENSOR",
+        "set_pos + set_quat, env ids TENSOR",
         lambda: (
-            robot.set_pos(pos_rows, envs_idx=ids, zero_velocity=False, skip_forward=True),
+            robot.set_pos(pos_rows, envs_idx=ids, zero_velocity=False),
             robot.set_quat(quat_rows, envs_idx=ids, zero_velocity=False),
         ),
         args.calls,
     )
     measure(
-        "set_pos(skip_forward) + set_quat, env MASK (every row)",
+        "set_pos + set_quat, env MASK (every row)",
         lambda: (
-            robot.set_pos(pos_all, envs_idx=mask, zero_velocity=False, skip_forward=True),
+            robot.set_pos(pos_all, envs_idx=mask, zero_velocity=False),
             robot.set_quat(quat_all, envs_idx=mask, zero_velocity=False),
         ),
         args.calls,

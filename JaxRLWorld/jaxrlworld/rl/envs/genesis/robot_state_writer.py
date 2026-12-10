@@ -152,8 +152,8 @@ class GenesisRobotStateWriter:
         Resolved through the entity's own joints: one ``qpos`` entry and
         one DOF per named joint (hinge or slide), the position written as
         the solver's reference configuration plus the value, as every
-        position write in this class does. Velocity first with
-        ``skip_forward``, then the position with its forward pass.
+        position write in this class does. Genesis refreshes the link
+        state from both writes lazily, on the next read.
         """
         qs: list[int] = []
         dofs: list[int] = []
@@ -167,22 +167,19 @@ class GenesisRobotStateWriter:
         ref = qpos0[:, [self._entity.q_start + q for q in qs]]
         if env_ids is not None:
             ref = ref[env_ids]
-        self._entity.set_dofs_velocity(velocities, dofs_idx_local=dofs, envs_idx=env_ids, skip_forward=True)
+        self._entity.set_dofs_velocity(velocities, dofs_idx_local=dofs, envs_idx=env_ids)
         self._entity.set_qpos(positions + ref, qs_idx_local=qs, envs_idx=env_ids, zero_velocity=False)
 
     def set_dof_state(self, positions: Tensor, velocities: Tensor, env_ids: torch.Tensor | None = None) -> None:
-        """Write joint positions and velocities with a single forward pass.
+        """Write joint positions and velocities.
 
-        Velocity first with ``skip_forward=True``, then the position
-        write, whose unconditional FK recomputes the link buffers from
-        BOTH the new qpos and the new dof velocities — one forward
-        instead of two. ``zero_velocity=False``: see
+        Genesis marks the link state stale on each write and recomputes
+        it once, from both the new qpos and the new dof velocities, on
+        the next read. ``zero_velocity=False``: see
         :meth:`set_dof_positions`.
         """
         vel_rows, envs_idx = self._dof_rows(env_ids, self._dofs.to_sim_order(velocities))
-        self._entity.set_dofs_velocity(
-            velocity=vel_rows, dofs_idx_local=self._dofs.dofs, envs_idx=envs_idx, skip_forward=True
-        )
+        self._entity.set_dofs_velocity(velocity=vel_rows, dofs_idx_local=self._dofs.dofs, envs_idx=envs_idx)
         rows, _ = self._dof_rows(env_ids, self._dofs.to_sim_order(positions))
         self._entity.set_qpos(
             rows + self._qpos0_rows(env_ids), qs_idx_local=self._dofs.qs, envs_idx=envs_idx, zero_velocity=False
@@ -234,20 +231,16 @@ class GenesisRobotStateWriter:
 
         ``zero_velocity=False``: see :meth:`set_dof_positions`.
 
-        ``skip_forward=True`` on the position write only: the quat write
-        that immediately follows runs the forward pass, refreshing the
-        link state both writes touched in one FK instead of two. The
-        quat write must NOT skip — ``set_root_velocity`` reads
-        ``get_quat`` (FK-refreshed link state, not qpos) right after,
-        and standalone velocity writes (pushes) rely on fresh link
-        buffers for the very next observation.
+        Genesis refreshes the link state both writes touch lazily, once,
+        on the next read (``set_root_velocity`` reads ``get_quat`` right
+        after, and the next observation reads the link buffers).
         """
         if self._entity.base_link.is_fixed:
-            self._entity.set_pos(pos, envs_idx=env_ids, zero_velocity=False, skip_forward=True)
+            self._entity.set_pos(pos, envs_idx=env_ids, zero_velocity=False)
             self._entity.set_quat(quat_wxyz, envs_idx=env_ids, zero_velocity=False)
             return
         mask = self._mask(env_ids)
-        self._entity.set_pos(self._rows(env_ids, pos), envs_idx=mask, zero_velocity=False, skip_forward=True)
+        self._entity.set_pos(self._rows(env_ids, pos), envs_idx=mask, zero_velocity=False)
         self._entity.set_quat(self._rows(env_ids, quat_wxyz), envs_idx=mask, zero_velocity=False)
 
     def set_root_velocity(

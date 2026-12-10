@@ -28,11 +28,7 @@ class SensorConfig:
         if isinstance(sensor_cls, str):
             sensor_cls = resolve_callable(sensor_cls)
 
-        sensor_options = sensor_cls(
-            entity_idx=entity.idx,
-            link_idx_local=link.idx_local,
-            **self.sensor_params,
-        )
+        sensor_options = sensor_cls(**self.sensor_params)
 
-        sensor = scene.add_sensor(sensor_options)
+        sensor = scene.add_sensor(link, sensor_options)
         return sensor

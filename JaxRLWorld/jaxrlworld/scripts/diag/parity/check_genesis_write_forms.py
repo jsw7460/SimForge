@@ -74,7 +74,7 @@ class IndexTensorWriter:
         self._dof_ids = dof_ids
 
     def set_root_pose(self, pos, quat_wxyz, env_ids):
-        self._entity.set_pos(pos, envs_idx=env_ids, zero_velocity=False, skip_forward=True)
+        self._entity.set_pos(pos, envs_idx=env_ids, zero_velocity=False)
         self._entity.set_quat(quat_wxyz, envs_idx=env_ids, zero_velocity=False)
 
     def set_root_velocity(self, lin_vel, ang_vel, env_ids):
@@ -83,9 +83,7 @@ class IndexTensorWriter:
         self._entity.set_dofs_velocity(velocity=combined, dofs_idx_local=list(range(6)), envs_idx=env_ids)
 
     def set_dof_state(self, positions, velocities, env_ids):
-        self._entity.set_dofs_velocity(
-            velocity=velocities, dofs_idx_local=self._dof_ids, envs_idx=env_ids, skip_forward=True
-        )
+        self._entity.set_dofs_velocity(velocity=velocities, dofs_idx_local=self._dof_ids, envs_idx=env_ids)
         self._entity.set_dofs_position(
             position=positions, dofs_idx_local=self._dof_ids, envs_idx=env_ids, zero_velocity=False
         )
