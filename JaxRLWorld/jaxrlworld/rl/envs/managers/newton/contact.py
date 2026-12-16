@@ -111,14 +111,12 @@ class NewtonContactManager(BaseContactManager):
         with wp.ScopedDevice(sm.model.device):
             if sm.use_cuda_graph and self._refresh_graph is None:
                 with wp.ScopedCapture() as capture:
-                    solver._update_mjc_data(solver.mjw_data, sm.model, sm.state_0)
-                    mujoco_warp.forward(solver.mjw_model, solver.mjw_data)
+                    self._forward_and_export_contacts()
                 self._refresh_graph = capture.graph
             if self._refresh_graph is not None:
                 wp.capture_launch(self._refresh_graph)
             else:
-                solver._update_mjc_data(solver.mjw_data, sm.model, sm.state_0)
-                mujoco_warp.forward(solver.mjw_model, solver.mjw_data)
+                self._forward_and_export_contacts()
         # Eager path: native sensor kernels, then the reset envs' newest
         # history frame — this is a reset, not the captured step.
         sm._update_sensors_native()
@@ -128,6 +126,23 @@ class NewtonContactManager(BaseContactManager):
             sensor.overwrite_latest(env_ids)
         # The per-step force memo may hold a read from before the reset.
         self.env._invalidate_cache()
+
+    def _forward_and_export_contacts(self) -> None:
+        """Forward the reset state in mjwarp and export its contact forces.
+
+        ``solver.step`` is the only caller that writes the contact-force
+        observable, so a lone forward leaves the sensors reading the
+        previous step's forces; export them the way the step does.
+        """
+        sm = self.env.scene_manager
+        solver = sm.solver
+        solver._update_mjc_data(solver.mjw_data, sm.model, sm.state_0)
+        mujoco_warp.forward(solver.mjw_model, solver.mjw_data)
+        solver._populate_contact_observables(
+            sm.observables.contacts,
+            sm.observables.contact_f,
+            preserve_geometry=not solver.mjw_model.opt.run_collision_detection,
+        )
 
     # -- pretty print --
 
