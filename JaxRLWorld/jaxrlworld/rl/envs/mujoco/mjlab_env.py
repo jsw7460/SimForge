@@ -231,6 +231,7 @@ class MujocoEnv(World):
                 sensors=self.scene_cfg.sensors,
                 cameras=self.scene_cfg.cameras,
                 terrain_cfg=self.scene_cfg.terrain_cfg,
+                scene_spec_fn=self.scene_cfg.scene_spec_fn,
                 solver_iterations=self.scene_cfg.solver_iterations,
                 solver_ls_iterations=self.scene_cfg.solver_ls_iterations,
                 ccd_iterations=self.scene_cfg.ccd_iterations,

@@ -231,6 +231,9 @@ class MujocoSceneManagerConfig:
     # Terrain (flat plane by default; generator → injected heightfield).
     terrain_cfg: TerrainCfg = field(default_factory=lambda: TerrainCfg(terrain_type="plane"))
 
+    # Edits to the whole scene spec before compile (``MujocoSceneConfig``).
+    scene_spec_fn: Any = None
+
     # Solver. Copied field-for-field from ``MujocoSceneConfig`` by
     # ``MjlabEnv``; the four cross-backend fields have no default there
     # (``MujocoSceneConfig.require_solver_fields``) and none here, so this
