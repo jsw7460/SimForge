@@ -467,6 +467,11 @@ class MujocoSceneManager(BaseManager):
         # heightfield in a "terrain" body. ``self.terrain.data`` is then
         # available for the out-of-bounds termination + viser bridge.
         terrain_spec_fn = self.terrain.build_spec_fn()
+        spec_fns = [fn for fn in (terrain_spec_fn, self.config.scene_spec_fn) if fn is not None]
+
+        def scene_spec_fn(spec) -> None:
+            for fn in spec_fns:
+                fn(spec)
 
         # Build mjlab SceneCfg
         scene_cfg = SceneCfg(
@@ -475,7 +480,7 @@ class MujocoSceneManager(BaseManager):
             terrain=None if terrain_spec_fn is not None else TerrainEntityCfg(terrain_type="plane"),
             entities={},
             sensors=(),
-            spec_fn=terrain_spec_fn,
+            spec_fn=scene_spec_fn if spec_fns else None,
         )
         self._mjlab_scene_cfg = scene_cfg
 

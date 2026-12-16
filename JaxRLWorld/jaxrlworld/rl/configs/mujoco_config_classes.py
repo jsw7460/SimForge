@@ -75,6 +75,12 @@ class MujocoSceneConfig(BaseConfig):
     # Terrain (flat plane by default; generator → heightfield).
     terrain_cfg: TerrainCfg = field(default_factory=lambda: TerrainCfg(terrain_type="plane"))
 
+    # Edits to the whole scene's MjSpec (a picklable callable taking the
+    # spec), applied after the terrain, entities and sensors are in, before
+    # compile: what no single entity can set, such as the headlight or the
+    # terrain's material and lights. None leaves the scene as built.
+    scene_spec_fn: Any = None
+
     # Solver settings. The four contact-solver fields a preset's three
     # builders must agree on (iterations, line-search iterations, impratio,
     # friction cone) carry no default: a builder that leaves one unset
