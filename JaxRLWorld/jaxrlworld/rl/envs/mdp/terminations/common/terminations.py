@@ -157,6 +157,9 @@ def terrain_out_of_bounds(
     terrain half-extent minus ``margin``, so the episode resets (to the
     terrain centre) *before* the robot reaches the edge.
 
+    Reported as a timeout, as both references do (``time_out=True``): the
+    robot has not failed, so the terminal value is bootstrapped.
+
     No-op when there is no generated terrain (flat plane / no terrain
     data on the scene manager), so it is safe to register unconditionally.
 
@@ -179,7 +182,7 @@ def terrain_out_of_bounds(
 
     root_xy = env.get_entity_data(asset_cfg.name).root_link_pos_w[:, :2]
     out = (root_xy[:, 0].abs() > limit_x) | (root_xy[:, 1].abs() > limit_y)
-    return TerminationResult(out)
+    return TerminationResult(out, is_timeout=True)
 
 
 def illegal_contact(
