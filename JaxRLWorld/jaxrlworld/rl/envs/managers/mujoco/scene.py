@@ -534,6 +534,11 @@ class MujocoSceneManager(BaseManager):
             data=self._sim.data,
         )
 
+        # Drop every sensor's cached read whenever step/forward/reset changes
+        # the sim data, as mjlab's own ManagerBasedRlEnv registers. Without it
+        # a sensor read after ``forward()`` returns the value cached before it.
+        self._sim.add_data_listener(self._scene.invalidate_sensor_caches)
+
         # Hand the scene's sensor context to the simulation, as mjlab's own
         # ManagerBasedRlEnv does right after initialize(). ``Scene.initialize``
         # builds one only when some sensor declares it needs rendering, and
