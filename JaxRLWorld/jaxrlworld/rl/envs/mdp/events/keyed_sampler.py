@@ -58,6 +58,7 @@ STAGE_RESET_DR = 3
 STAGE_INTERVAL = 4
 STAGE_INTERVAL_DR = 5
 STAGE_INTERVAL_TIMER = 6
+STAGE_MANUAL = 7
 
 STAGE_IDS: dict[str, int] = {
     "startup": STAGE_STARTUP,
@@ -65,6 +66,7 @@ STAGE_IDS: dict[str, int] = {
     "reset_dr": STAGE_RESET_DR,
     "interval": STAGE_INTERVAL,
     "interval_dr": STAGE_INTERVAL_DR,
+    "manual": STAGE_MANUAL,
 }
 
 

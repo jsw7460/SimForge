@@ -147,33 +147,46 @@ class EventManager(BaseManager):
         """A sampler bound as the manager would bind it for a term named
         ``term_name`` running in ``mode``, for code that calls a term outside
         the manager (diagnostics, scripted resets). Reset modes key on the
-        episode counter, ``interval_dr`` on its fire count, ``startup`` and
-        ``interval`` on zeros."""
+        episode counter, ``interval_dr`` on its fire count, ``startup``,
+        ``interval`` and ``manual`` on zeros."""
         if mode in ("reset", "reset_dr"):
             counter = self._episode_count
         elif mode == "interval_dr":
             counter = torch.full((self.num_envs,), self._interval_dr_fire_count, dtype=torch.long, device=self.device)
-        elif mode in ("startup", "interval"):
+        elif mode in ("startup", "interval", "manual"):
             counter = self._startup_counter
         else:
             raise ValueError(f"unknown event mode {mode!r}")
         return self._sampler(term_name, mode, counter)
 
-    def run_term(self, name: str, env_ids: torch.Tensor) -> None:
+    def terms_in_mode(self, mode: str) -> list[tuple[str, EventTermConfig]]:
+        """The registered ``(name, term)`` pairs of ``mode``, in config order."""
+        return list(self._terms_by_mode.get(mode, []))
+
+    def run_term(self, name: str, env_ids: torch.Tensor, **params) -> None:
         """Run one registered term on ``env_ids`` with the sampler its mode
-        implies, outside the mode's batch (no deferred recompute flush)."""
+        implies, outside the mode's batch (no deferred recompute flush).
+
+        ``params`` replace the term's own params of the same name for this
+        call only (the selectors stay the resolved ones)."""
         term = self._all_terms[name]
-        self._call_event_fn(name, term, env_ids, self.sampler_for(name, term.mode))
+        self._call_event_fn(name, term, env_ids, self.sampler_for(name, term.mode), params)
 
     def _call_event_fn(
-        self, name: str, term: EventTermConfig, env_ids: torch.Tensor, sampler: TermSampler | None = None
+        self,
+        name: str,
+        term: EventTermConfig,
+        env_ids: torch.Tensor,
+        sampler: TermSampler | None = None,
+        overrides: dict | None = None,
     ) -> None:
+        params = term.params if overrides is None else {**term.params, **overrides}
         if self._takes_sampler[name]:
             if sampler is None:
                 raise ValueError(f"event term {name!r} takes a sampler but none was bound for this call")
-            self._resolved_fns[name](env=self.env, env_ids=env_ids, sampler=sampler, **term.params)
+            self._resolved_fns[name](env=self.env, env_ids=env_ids, sampler=sampler, **params)
         else:
-            self._resolved_fns[name](env=self.env, env_ids=env_ids, **term.params)
+            self._resolved_fns[name](env=self.env, env_ids=env_ids, **params)
 
     def _apply_startup(self) -> None:
         env_ids = torch.arange(self.num_envs, device=self.device)

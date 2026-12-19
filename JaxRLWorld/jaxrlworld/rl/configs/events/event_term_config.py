@@ -6,10 +6,14 @@ from jaxrlworld.rl.utils.resolve import resolve_callable
 
 @dataclass
 class EventTermConfig:
-    """``func`` accepts a callable or ``"module.path:attr_name"`` string."""
+    """``func`` accepts a callable or ``"module.path:attr_name"`` string.
+
+    ``mode="manual"`` terms are never fired by the event manager; code
+    runs them by name (``EventManager.run_term``), e.g. a viewer knob.
+    """
 
     func: Callable | str
-    mode: Literal["startup", "reset", "reset_dr", "interval", "interval_dr"]
+    mode: Literal["startup", "reset", "reset_dr", "interval", "interval_dr", "manual"]
     params: dict[str, Any] = field(default_factory=dict)
     interval_range_s: tuple[float, float] | None = None  # for interval mode
     # For interval_dr mode: all interval_dr terms fire together on ONE global
