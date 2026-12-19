@@ -115,8 +115,11 @@ class ViserPlayViewer(PlayViewerBase):
             panel.on_env_switch()
 
     def _process_actions(self) -> None:
-        for panel in self._panels:
-            panel.before_step()
+        # Panels may write the simulator here (command override, physics
+        # knobs), so the render worker must not be reading it.
+        with self._sim_lock:
+            for panel in self._panels:
+                panel.before_step()
         had_actions = bool(self._actions)
         super()._process_actions()
         if had_actions:

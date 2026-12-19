@@ -18,6 +18,11 @@ Examples:
         --policy_path outputs/models/.../checkpoint_latest/ \
         --eval_sim genesis --eval
 
+    # Turn friction / mass / Kp / Kd / armature live (Dynamics tab)
+    python -m jaxrlworld.scripts.evaluation.eval_cross_sim \
+        --policy_path outputs/models/.../checkpoint_latest/ \
+        --eval_sim mujoco --dynamics
+
     # Straight from a W&B run (downloads/caches the latest checkpoint;
     # --wandb_checkpoint_iter picks one of the run's checkpoint-iterN artifacts)
     python -m jaxrlworld.scripts.evaluation.eval_cross_sim \
@@ -96,6 +101,12 @@ def main():
     )
     parser.add_argument("--port", type=int, default=2026, help="Viser viewer port")
     parser.add_argument(
+        "--dynamics",
+        action="store_true",
+        help="Add a Dynamics tab to the viser viewer: sliders that scale friction, body mass, "
+        "Kp / Kd and joint armature while the policy runs (all envs or the followed one)",
+    )
+    parser.add_argument(
         "--look",
         type=str,
         default=None,
@@ -143,6 +154,7 @@ def main():
         extra_overrides=overrides,
         per_env_report=args.per_env,
         max_step_reward=args.max_step_reward,
+        dynamics_knobs=args.dynamics,
     )
 
     if args.eval:

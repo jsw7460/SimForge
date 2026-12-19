@@ -12,6 +12,7 @@ import torch
 
 from jaxrlworld.rl.algorithms.tdmpc2 import TDMPC2
 from jaxrlworld.rl.configs.eval_mode import apply_eval_mode
+from jaxrlworld.rl.configs.events.dynamics_knobs import add_dynamics_knobs, default_dynamics_knobs
 from jaxrlworld.rl.envs import EpisodeStatsCollector
 from jaxrlworld.rl.envs.backends import find_backend
 from jaxrlworld.rl.envs.joint_permutation import JointPermutation, find_joint_obs_slices, term_action_permutation
@@ -77,12 +78,15 @@ class PolicyEvaluator:
         use_rich_display: bool = True,
         per_env_report: bool = False,
         max_step_reward: float | None = None,
+        dynamics_knobs: bool = False,
     ):
         """``per_env_report`` prints one row per environment (return,
         length, how the episode ended) after the summary; with
         ``max_step_reward``, the task's largest per-step reward, each row
         also carries the normalized return ``return / (length *
-        max_step_reward)``."""
+        max_step_reward)``. ``dynamics_knobs`` registers the default
+        physics knobs (``configs/events/dynamics_knobs.py``), which the
+        viser viewers show as a Dynamics tab."""
         super().__init__()
         self.per_env_report = per_env_report
         self.max_step_reward = max_step_reward
@@ -161,6 +165,8 @@ class PolicyEvaluator:
 
         # Apply eval-mode defaults: disable obs noise, remove interval events
         self._apply_eval_defaults()
+        if dynamics_knobs:
+            add_dynamics_knobs(self.eval_cfgs.event, default_dynamics_knobs())
 
         # Initialize environment
         self.env = self._init.init_environment(

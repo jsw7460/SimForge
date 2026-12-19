@@ -14,6 +14,7 @@ import viser
 from .camera_panel import ViserCameraPanel
 from .command_panel import CommandsPanel
 from .contacts_panel import ContactsPanel
+from .dynamics_panel import DynamicsPanel
 from .force_drag import ForceDragController
 from .inspect_panel import InspectPanel
 from .motion_panel import MotionPanel
@@ -73,6 +74,7 @@ def standard_panels(
         ForceDragController(server, env, scene),
         ContactsPanel(server, env, scene),
         MotionPanel(server, env, scene, playback),
+        DynamicsPanel(server, env, scene),
     ]
     if debug_shapes:
         panels.append(DebugShapeQueue(scene))
