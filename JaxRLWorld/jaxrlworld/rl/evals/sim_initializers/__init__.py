@@ -48,14 +48,12 @@ class SimInitializer(ABC):
         pass
 
     def create_play_scene(self, env: Any):
-        """Build the viser ``PlayScene`` for this simulator's interactive viewer.
+        """Build the ``BridgePlayScene`` for this simulator's interactive viewer.
 
         Subclasses that support the interactive viewer override this to
-        return a ``PlayScene`` instance (typically ``BridgePlayScene``
-        wrapping a sim-specific ``SimulatorBridge``, or a backend-native
-        scene like ``MujocoPlayScene``). The default raises so callers
-        get a clear error for unsupported simulators (ManiSkill,
-        Gymnasium).
+        wrap their ``SimulatorBridge`` with the env's look. The default
+        raises so callers get a clear error for unsupported simulators
+        (ManiSkill, Gymnasium).
         """
         raise NotImplementedError(
             f"{type(self).__name__} does not support the interactive "

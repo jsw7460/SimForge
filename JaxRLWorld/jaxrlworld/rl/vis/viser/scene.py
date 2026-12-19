@@ -21,6 +21,7 @@ import trimesh.visual.material
 import viser
 from PIL import Image
 
+from ._geometry import quat_shortest_arc, yaw_from_wxyz
 from .bridge import SimulatorBridge, SimulatorGeometry
 from .looks import get_look
 from .scene_config import ViserSceneConfig
@@ -51,24 +52,6 @@ _SKY_IMAGE_ALIASES = {
     "construction": _BUNDLED_CONSTRUCTION_BACKDROP,
     "starfield": _BUNDLED_STARFIELD_BACKDROP,
 }
-
-
-def _quat_shortest_arc(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """wxyz quaternion that rotates unit vector ``a`` to unit vector ``b``."""
-    a = a / max(float(np.linalg.norm(a)), 1e-12)
-    b = b / max(float(np.linalg.norm(b)), 1e-12)
-    d = float(np.dot(a, b))
-    if d > 1.0 - 1e-8:
-        return np.array([1.0, 0.0, 0.0, 0.0])
-    if d < -1.0 + 1e-8:  # opposite — any perpendicular axis
-        axis = np.cross(a, np.array([1.0, 0.0, 0.0]))
-        if float(np.linalg.norm(axis)) < 1e-6:
-            axis = np.cross(a, np.array([0.0, 1.0, 0.0]))
-        axis /= np.linalg.norm(axis)
-        return np.array([0.0, *axis])
-    c = np.cross(a, b)
-    q = np.array([1.0 + d, c[0], c[1], c[2]])
-    return q / np.linalg.norm(q)
 
 
 def _make_sky_image(
@@ -253,6 +236,16 @@ def _create_checkerboard_ground(
     )
     mesh.visual = trimesh.visual.ColorVisuals(mesh=mesh, face_colors=np.array(face_colors, dtype=np.uint8))
     return mesh
+
+
+@dataclass
+class TrackedBodyData:
+    """Pose and planar velocity of the tracked body, for overlays drawn above it."""
+
+    position: np.ndarray  # (3,) world position
+    yaw: float  # heading angle in radians
+    scene_offset: np.ndarray  # (3,) offset applied by camera tracking
+    body_velocity: np.ndarray | None  # (2,) body-frame [vx, vy] or None
 
 
 @dataclass
@@ -492,7 +485,7 @@ class ViserScene:
         )
         # Directional "sun": its shine axis is local -Z; rotate -Z → sun_direction.
         sun_dir = np.asarray(cfg.sun_direction, dtype=np.float64)
-        wxyz = _quat_shortest_arc(np.array([0.0, 0.0, -1.0]), sun_dir)
+        wxyz = quat_shortest_arc(np.array([0.0, 0.0, -1.0]), sun_dir)
         scene.add_light_directional(
             "/lights/sun",
             color=cfg.sun_color,
@@ -576,6 +569,28 @@ class ViserScene:
         # Debug visuals.
         self._sync_debug_visuals()
         self.needs_update = False
+
+    @property
+    def scene_offset(self) -> np.ndarray:
+        """World-to-render translation applied by camera tracking (XY only)."""
+        return self._scene_offset
+
+    def begin_frame(self) -> None:
+        """Start a render frame: the bridge re-fetches on its next read."""
+        self.bridge.begin_frame()
+
+    def get_tracked_body_data(self) -> TrackedBodyData | None:
+        tracked_id = self.geometry.tracked_body_id
+        if tracked_id is None:
+            return None
+        pos = self.bridge.get_tracked_position(self.env_idx)
+        quats = self.bridge.get_body_quaternions(self.env_idx)
+        return TrackedBodyData(
+            position=pos,
+            yaw=yaw_from_wxyz(quats[tracked_id]),
+            scene_offset=self._scene_offset,
+            body_velocity=self.bridge.get_body_velocity(self.env_idx),
+        )
 
     # ==================== Debug Visualization ====================
 

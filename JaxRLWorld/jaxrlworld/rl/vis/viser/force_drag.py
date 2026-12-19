@@ -24,7 +24,7 @@ orbit. While the checkbox is off nothing changes. While it is on:
   tool), which re-attaches the gizmo and zeroes the force.
 
 Force is applied to the single env the viewer follows
-(``play_scene.env_idx``). The magnitude is capped so a large drag can't
+(``scene.env_idx``). The magnitude is capped so a large drag can't
 explode the sim. Use the viewer's Speed control for slow-motion if the
 robot still moves too fast to grab comfortably.
 """
@@ -36,36 +36,25 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import torch
 
-from .play_scene import BridgePlayScene
+from .panel import ViserPanel
 
 if TYPE_CHECKING:
     from jaxrlworld.rl.envs import World
 
-    from .play_scene import PlayScene
+    from .scene import ViserScene
 
 
-class ForceDragController:
+class ForceDragController(ViserPanel):
     """Owns the force-drag UI, gizmo, and per-frame wrench update."""
 
-    @staticmethod
-    def is_supported(play_scene: PlayScene) -> bool:
-        """True only for the bridge-backed scene (Newton / Genesis).
-
-        The MuJoCo/mjlab play scene renders through mjlab's own viser
-        scene, whose offset and gizmo frame we do not control, so the
-        drag tool is not wired there (the env-side wrench injection is
-        still implemented for all three backends).
-        """
-        return isinstance(play_scene, BridgePlayScene) and play_scene._scene is not None
-
-    def __init__(self, server: Any, env: World, play_scene: PlayScene) -> None:
+    def __init__(self, server: Any, env: World, scene: ViserScene) -> None:
         self._server = server
         self._env = env
-        self._play_scene = play_scene
+        self._scene = scene
 
-        # UI-thread flags (set by viser callbacks; read by tick()). Every
+        # UI-thread flags (set by viser callbacks; read by after_render()). Every
         # simulator touch — wrench set/clear, gizmo create/remove — is
-        # deferred to tick(), which runs under the viewer's sim lock, so
+        # deferred to after_render(), which runs under the viewer's sim lock, so
         # the viser callback threads never race the physics step.
         self._enabled = False
         self._dragging = False
@@ -82,7 +71,6 @@ class ForceDragController:
         # does not look like it came from here. The lookup below would
         # also have silently kept only the last body of each name, which
         # sends every drag on the first robot to the second.
-        scene = play_scene._scene
         groups = [g for g in scene.geometry.mesh_groups if not g.is_fixed]
         seen: dict[str, int] = {}
         self._link_names: list[str] = []
@@ -101,7 +89,7 @@ class ForceDragController:
 
     # ── UI ─────────────────────────────────────────────────────────
 
-    def build_ui(self, tabs: Any) -> None:
+    def build(self, tabs: Any) -> None:
         if not self._link_names:
             return
         with tabs.add_tab("Force"):
@@ -134,12 +122,12 @@ class ForceDragController:
                 self._request_update()
 
     def _request_update(self) -> None:
-        """Wake the render loop so tick() processes a flag change promptly."""
-        self._play_scene.needs_update = True
+        """Wake the render loop so after_render() processes a flag change promptly."""
+        self._scene.needs_update = True
 
     # ── Per-frame update (called under the sim lock) ───────────────
 
-    def tick(self) -> None:
+    def after_render(self) -> None:
         """Drive the gizmo and wrench for the current viewer env.
 
         Runs under the viewer's sim lock inside the atomic scene update,
@@ -178,11 +166,11 @@ class ForceDragController:
             force = force * (fmax / mag)
 
         force_t = torch.as_tensor(force, dtype=torch.float32, device=self._env.device)
-        self._env.set_external_wrench(self._link_name, force_t, int(self._play_scene.env_idx))
+        self._env.set_external_wrench(self._link_name, force_t, int(self._scene.env_idx))
         self._force_active = True
         self._draw_spring(link_scene, gizmo_pos)
 
-    # ── Gizmo lifecycle (called from tick, under the sim lock) ─────
+    # ── Gizmo lifecycle (called from after_render, under the sim lock) ─────
 
     def _create_gizmo(self) -> None:
         pos = self._link_scene_pos()
@@ -195,7 +183,7 @@ class ForceDragController:
         )
 
         # Force is applied only between mouse-down and mouse-up on the
-        # gizmo. The callbacks only flip ``_dragging``; tick() clears the
+        # gizmo. The callbacks only flip ``_dragging``; after_render() clears the
         # wrench and re-attaches the gizmo on release, so the robot springs
         # back and recovers instead of being dragged forever.
         @self._gizmo.on_drag_start
@@ -228,10 +216,9 @@ class ForceDragController:
         matching where the body is actually rendered so the gizmo sits on
         the link even while camera tracking is on.
         """
-        scene = self._play_scene._scene
-        env_idx = int(self._play_scene.env_idx)
-        world = scene.bridge.get_body_positions(env_idx)[self._link_body_id[self._link_name]]
-        return world.astype(np.float64) + np.asarray(scene._scene_offset, dtype=np.float64)
+        env_idx = int(self._scene.env_idx)
+        world = self._scene.bridge.get_body_positions(env_idx)[self._link_body_id[self._link_name]]
+        return world.astype(np.float64) + np.asarray(self._scene.scene_offset, dtype=np.float64)
 
     def _draw_spring(self, link_pos: np.ndarray, gizmo_pos: np.ndarray) -> None:
         pts = np.stack([link_pos, gizmo_pos], axis=0).astype(np.float32)[None]  # (1, 2, 3)

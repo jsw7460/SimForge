@@ -19,8 +19,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-import trimesh
 import viser
+
+from ._geometry import quats_from_z, unit_arrow_meshes
 
 if TYPE_CHECKING:
     from jaxrlworld.rl.envs.world import World
@@ -30,31 +31,6 @@ _SHAFT_RADIUS = 0.008
 _HEAD_RADIUS = 0.02
 _SHAFT_RATIO = 0.75
 _MAX_LENGTH_M = 1.0
-
-_unit_shaft: trimesh.Trimesh | None = None
-_unit_head: trimesh.Trimesh | None = None
-
-
-def _get_unit_meshes() -> tuple[trimesh.Trimesh, trimesh.Trimesh]:
-    global _unit_shaft, _unit_head
-    if _unit_shaft is None:
-        _unit_shaft = trimesh.creation.cylinder(radius=1.0, height=1.0)
-        _unit_shaft.apply_translation(np.array([0.0, 0.0, 0.5]))
-        _unit_head = trimesh.creation.cone(radius=2.0, height=1.0)
-    return _unit_shaft, _unit_head
-
-
-def _quats_from_z(dirs: np.ndarray) -> np.ndarray:
-    """Batched wxyz quaternions rotating +Z onto each row of ``dirs`` (unit)."""
-    z = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    dots = dirs @ z
-    crosses = np.cross(np.broadcast_to(z, dirs.shape), dirs)
-    quats = np.concatenate([(1.0 + dots)[:, None], crosses], axis=1)
-    # Antiparallel rows have w ~ 0 and a zero cross product; any 180-deg
-    # flip about a horizontal axis works.
-    flipped = quats[:, 0] < 1e-8
-    quats[flipped] = np.array([0.0, 1.0, 0.0, 0.0])
-    return quats / np.linalg.norm(quats, axis=1, keepdims=True)
 
 
 class ContactForceOverlay:
@@ -156,7 +132,7 @@ class ContactForceOverlay:
         lengths[~active] = 0.0
 
         dirs = np.where(mags[:, None] > 1e-9, force_np / np.clip(mags[:, None], 1e-9, None), [[0.0, 0.0, 1.0]])
-        quats = _quats_from_z(dirs.astype(np.float32))
+        quats = quats_from_z(dirs.astype(np.float32))
 
         shaft_len = lengths * _SHAFT_RATIO
         head_len = lengths * (1.0 - _SHAFT_RATIO)
@@ -177,7 +153,7 @@ class ContactForceOverlay:
             self._handles = None
 
         if self._handles is None:
-            shaft_mesh, head_mesh = _get_unit_meshes()
+            shaft_mesh, head_mesh = unit_arrow_meshes()
             shaft = self._server.scene.add_batched_meshes_simple(
                 "/overlay/contact_forces/shafts",
                 shaft_mesh.vertices,

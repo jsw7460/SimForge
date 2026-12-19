@@ -18,8 +18,12 @@ import numpy as np
 import torch
 import viser
 
+from .panel import ViserPanel
+
 if TYPE_CHECKING:
     from jaxrlworld.rl.envs import World
+
+    from .scene import ViserScene
 
 __all__ = ["ViserCameraPanel"]
 
@@ -31,19 +35,18 @@ neighbour, never interpolation: a smoothed image is no longer the one
 the policy was given, and the blur would hide single-pixel artefacts."""
 
 
-class ViserCameraPanel:
-    """A tab holding one image per channel of every image observation group."""
+class ViserCameraPanel(ViserPanel):
+    """A tab holding one image per channel of every image observation group.
 
-    def __init__(self, server: viser.ViserServer, env: World):
+    Absent (no tab) on a state-only preset.
+    """
+
+    def __init__(self, server: viser.ViserServer, env: World, scene: ViserScene):
         self._server = server
         self._env = env
+        self._scene = scene
         self._handles: dict[tuple[str, int], Any] = {}
         self._groups = self._find_image_groups()
-
-    @property
-    def is_supported(self) -> bool:
-        """True when the env has an observation group shaped like an image."""
-        return bool(self._groups)
 
     def _find_image_groups(self) -> dict[str, tuple[int, ...]]:
         """Observation groups whose per-env shape is ``(C, H, W)``."""
@@ -74,7 +77,9 @@ class ViserCameraPanel:
     def _enlarge(image: np.ndarray, scale: int) -> np.ndarray:
         return np.repeat(np.repeat(image, scale, axis=0), scale, axis=1)
 
-    def build_ui(self, tabs: Any) -> None:
+    def build(self, tabs: Any) -> None:
+        if not self._groups:
+            return
         with tabs.add_tab("Camera", icon=viser.Icon.CAMERA):
             for group, (channels, height, width) in self._groups.items():
                 with self._server.gui.add_folder(f"{group}  ({channels}x{height}x{width})"):
@@ -91,10 +96,11 @@ class ViserCameraPanel:
                         )
             self._server.gui.add_markdown("Dark is near, bright is the far plane. 1.0 also means 'nothing hit'.")
 
-    def update(self, env_idx: int) -> None:
+    def on_status(self) -> None:
         """Redraw from the observation manager's current output."""
         if not self._handles:
             return
+        env_idx = int(self._scene.env_idx)
         observations = self._env.obs_manager.get_observation()
         for (group, channel), handle in self._handles.items():
             plane = observations[group][env_idx, channel]

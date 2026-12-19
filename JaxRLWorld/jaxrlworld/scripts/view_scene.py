@@ -187,7 +187,7 @@ def _report_geometry(play_scene) -> None:
     do with each other. This settles which half to look at before anyone
     starts guessing.
     """
-    bridge = play_scene._bridge
+    bridge = play_scene.bridge
     geometry = bridge.extract_geometry()
     total = sum(len(group.meshes) for group in geometry.mesh_groups)
     print(f"[view_scene] bridge extracted {len(geometry.mesh_groups)} body groups, {total} meshes")

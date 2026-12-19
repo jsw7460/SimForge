@@ -26,8 +26,13 @@ from jaxrlworld.rl.envs.managers.common.command_ui import (
     iter_sliders,
 )
 
+from .panel import ViserPanel
+
 if TYPE_CHECKING:
     from jaxrlworld.rl.envs.managers.common.command_term import CommandTerm
+    from jaxrlworld.rl.envs.world import World
+
+    from .scene import ViserScene
 
 
 def _padded(low: float, high: float, pad_factor: float) -> tuple[float, float]:
@@ -206,3 +211,54 @@ class ViserCommandPanel:
     def _release(self, env_idx: int) -> None:
         env_ids = torch.tensor([env_idx], dtype=torch.long, device=self._term.device)
         self._term.release_command(env_ids, columns=self._exposed_columns)
+
+
+class CommandsPanel(ViserPanel):
+    """The "Commands" tab: one :class:`ViserCommandPanel` per term with a UI spec.
+
+    Only terms whose ``get_ui_spec()`` returns non-None get a panel —
+    terms with no interactive knobs (e.g. ``MotionCommand``) are skipped,
+    and the tab is omitted entirely if no term has a spec (no empty tab
+    on tracking / getup presets).
+    """
+
+    def __init__(self, server: viser.ViserServer, env: World, scene: ViserScene):
+        self._server = server
+        self._env = env
+        self._scene = scene
+        self._panels: list[ViserCommandPanel] = []
+        # Env the panels are locked to; updated when the camera switches
+        # the followed env so panels release the old env and re-lock the new.
+        self._locked_env: int | None = None
+
+    def build(self, tabs: Any) -> None:
+        specs = []
+        for name, term in self._env.command_manager.iter_terms():
+            spec = term.get_ui_spec()
+            if spec is not None:
+                specs.append((name, term, spec))
+        if not specs:
+            return
+        self._locked_env = int(self._scene.env_idx)
+        with tabs.add_tab("Commands"):
+            for name, term, spec in specs:
+                self._panels.append(ViserCommandPanel(server=self._server, term_name=name, term=term, spec=spec))
+
+    def before_step(self) -> None:
+        """Each panel writes its term only while its manual override is ON."""
+        env_idx = int(self._scene.env_idx)
+        for panel in self._panels:
+            panel.apply(env_idx)
+
+    def on_env_switch(self) -> None:
+        # Release locks held on the previous env; panels re-lock the new
+        # env on the next ``apply`` if manual override is still ON.
+        new_idx = int(self._scene.env_idx)
+        old_idx = self._locked_env if self._locked_env is not None else new_idx
+        for panel in self._panels:
+            panel.on_env_switch(old_idx, new_idx)
+        self._locked_env = new_idx
+
+    def cleanup(self) -> None:
+        for panel in self._panels:
+            panel.cleanup()

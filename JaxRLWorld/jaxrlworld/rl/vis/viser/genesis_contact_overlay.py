@@ -23,6 +23,8 @@ import numpy as np
 import trimesh
 import viser
 
+from ._geometry import quats_from_z
+
 if TYPE_CHECKING:
     from jaxrlworld.rl.envs.world import World
 
@@ -33,17 +35,6 @@ _SHAFT_RADIUS = 0.006
 _HEAD_RADIUS = 0.015
 _SHAFT_RATIO = 0.8
 _MAX_LENGTH_M = 1.0
-
-
-def _quats_from_z(dirs: np.ndarray) -> np.ndarray:
-    """Batched wxyz quaternions rotating +Z onto each row of ``dirs`` (unit)."""
-    z = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    dots = dirs @ z
-    crosses = np.cross(np.broadcast_to(z, dirs.shape), dirs)
-    quats = np.concatenate([(1.0 + dots)[:, None], crosses], axis=1)
-    flipped = quats[:, 0] < 1e-8
-    quats[flipped] = np.array([0.0, 1.0, 0.0, 0.0])
-    return quats / np.linalg.norm(quats, axis=1, keepdims=True)
 
 
 class GenesisContactOverlay:
@@ -128,7 +119,7 @@ class GenesisContactOverlay:
         mags = np.linalg.norm(force, axis=1)
         active = valid & (mags > 1e-6)
         dirs = np.where(mags[:, None] > 1e-9, force / np.clip(mags[:, None], 1e-9, None), [[0.0, 0.0, 1.0]])
-        quats = _quats_from_z(dirs)
+        quats = quats_from_z(dirs)
         lengths = np.clip(mags * float(self._force_scale.value), 0.0, _MAX_LENGTH_M)
         lengths[~active] = 0.0
 
