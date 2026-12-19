@@ -75,11 +75,14 @@ def default_dynamics_knobs(entity: str = "robot") -> dict[str, DynamicsKnobTerm]
     """
     kp = _scale_knob("randomize_pd_gains", "kp_range", "Kp ×", 0.2, 3.0, entity)
     kd = _scale_knob("randomize_pd_gains", "kd_range", "Kd ×", 0.2, 3.0, entity)
+    mass = _scale_knob("randomize_body_mass", "mass_range", "Mass ×", 0.3, 3.0, entity)
+    # Genesis takes the link subset explicitly; every body of the entity.
+    mass.params["asset_cfg"] = SceneEntitySelector(name=entity, body_names=(".*",))
     kp.coupled = ("kd_range", "viewer_kd")
     kd.coupled = ("kp_range", "viewer_kp")
     return {
         "viewer_friction": _scale_knob("randomize_friction", "friction_range", "Friction ×", 0.0, 3.0, entity),
-        "viewer_mass": _scale_knob("randomize_body_mass", "mass_range", "Mass ×", 0.3, 3.0, entity),
+        "viewer_mass": mass,
         "viewer_kp": kp,
         "viewer_kd": kd,
         "viewer_armature": _scale_knob("randomize_joint_armature", "armature_range", "Armature ×", 0.0, 5.0, entity),
