@@ -47,6 +47,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+import mujoco
 import mujoco_warp as mjwarp
 import numpy as np
 import torch
@@ -361,13 +362,15 @@ def _mujoco_dump_foot_capsules(env, cfg) -> dict:
     out["mujoco_foot_capsules_static"] = capsules
 
     # ── Runtime world pose at current step (env 0) ────────────────
-    # mujoco-warp packs geom_xpos/geom_xmat as (nworld, ngeom, ...).
+    # mujoco-warp packs geom_xpos/geom_xquat as (nworld, ngeom, ...).
     geom_xpos = _bridge_arr(data.geom_xpos)
-    geom_xmat = _bridge_arr(data.geom_xmat)
+    geom_xquat = np.asarray(_bridge_arr(data.geom_xquat), dtype=np.float64)
     for c in capsules:
         gid = c["geom_id"]
         c["world_pos_env0"] = geom_xpos[0][gid]
-        c["world_mat_env0"] = geom_xmat[0][gid]
+        world_mat = np.empty(9)
+        mujoco.mju_quat2Mat(world_mat, geom_xquat[0][gid])
+        c["world_mat_env0"] = world_mat.reshape(3, 3).tolist()
 
     # ── Contact result per capsule (env 0) ────────────────────────
     # mujoco-warp data: contact buffer at ``data.contact.{geom,dist,pos,frame,...}``,

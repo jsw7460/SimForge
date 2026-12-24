@@ -71,8 +71,24 @@ from jaxrlworld.rl.runners import BaseRunner
 #   * ``geom_size``/``geom_aabb``/``geom_rbound`` (FIXED,
 #     ``_compute_geom_bound``): every store indexes ``worldid % out.shape[0]``.
 #   * ``actuator_lengthrange`` (INERT0): only for actuators with
-#     ``actuator_lengthrange`` unset, which mjlab's table leaves out too.
-_WRITE_EXEMPT: frozenset[str] = frozenset({"stat", "geom_size", "geom_aabb", "geom_rbound", "actuator_lengthrange"})
+#     ``actuator_lengthrange`` unset, which mjlab's table leaves out too;
+#   * ``geom_fluid`` (FIXED), ``wrap_prm`` and ``dof_length`` (KIN0): launched
+#     with ``dim=(m.<field>.shape[0], ...)``;
+#   * ``flg_gravcomp`` (FIXED): one flag for the whole model, only index 0 is
+#     written.
+_WRITE_EXEMPT: frozenset[str] = frozenset(
+    {
+        "stat",
+        "geom_size",
+        "geom_aabb",
+        "geom_rbound",
+        "actuator_lengthrange",
+        "geom_fluid",
+        "wrap_prm",
+        "dof_length",
+        "flg_gravcomp",
+    }
+)
 
 # Fields the Go2 MuJoCo preset randomizes directly (as opposed to derived
 # constants recomputed from them). C7 requires cross-env variance for these.

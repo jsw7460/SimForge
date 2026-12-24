@@ -14,9 +14,11 @@ import warp as wp
 
 # The bits of ``OverflowType`` that say a buffer was too small and work was
 # dropped. The two iteration bits say a solve hit its iteration budget, which
-# the presets choose deliberately (20/50) and hit on most steps.
+# the presets choose deliberately (20/50) and hit on most steps. BADQACC marks
+# a world whose acceleration went non-finite, which ``World._solver_error_mask``
+# recovers env by env.
 _CAPACITY_BITS = int(mujoco_warp.OverflowType.ALL) & ~int(
-    mujoco_warp.OverflowType.ITERATIONS | mujoco_warp.OverflowType.LS_ITERATIONS
+    mujoco_warp.OverflowType.ITERATIONS | mujoco_warp.OverflowType.LS_ITERATIONS | mujoco_warp.OverflowType.BADQACC
 )
 # The option that sizes the buffer each bit stands for.
 _OPTION_OF_FLAG = {
